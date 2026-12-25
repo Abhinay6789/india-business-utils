@@ -1,0 +1,12 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const u = require('../dist');
+test('PAN format',()=>{assert.equal(u.isPAN('ABCDE1234F'),true);assert.equal(u.isPAN('abcde1234f'),false);assert.equal(u.isPAN('ABCDE123F'),false)});
+test('GSTIN checksum',()=>{assert.equal(u.isGSTIN('27AAPFU0939F1ZV'),true);assert.equal(u.isGSTIN('27AAPFU0939F1ZA'),false);assert.equal(u.isGSTIN(''),false)});
+test('FY India boundary',()=>{assert.equal(u.financialYear(new Date('2026-03-31T18:29:59Z')),'2025-26');assert.equal(u.financialYear(new Date('2026-03-31T18:30:00Z')),'2026-27')});
+test('GST exclusive',()=>assert.deepEqual(u.calculateGST(100,18),{base:100,tax:18,cgst:9,sgst:9,igst:0,total:118}));
+test('GST inclusive interstate',()=>assert.deepEqual(u.calculateGST(118,18,{inclusive:true,interstate:true}),{base:100,tax:18,cgst:0,sgst:0,igst:18,total:118}));
+test('odd paise reconciliation',()=>{const r=u.calculateGST(0.05,18);assert.equal(r.tax,0.01);assert.equal(r.cgst+r.sgst,r.tax)});
+test('invoice discounts',()=>assert.equal(u.calculateInvoice([{amount:100,discount:10,rate:18},{amount:50,rate:0}]).total,156.2));
+test('invalid inputs',()=>{assert.throws(()=>u.calculateGST(-1,18));assert.throws(()=>u.calculateGST(1,NaN));assert.throws(()=>u.calculateInvoice([{amount:1,discount:2,rate:18}]))});
+test('INR format',()=>assert.equal(u.formatINR(123456.78),'₹1,23,456.78'));
