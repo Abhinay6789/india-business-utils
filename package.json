@@ -1,6 +1,6 @@
 {
   "name": "india-business-utils",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Utilities for Indian business applications",
   "license": "MIT",
   "main": "dist/index.js",

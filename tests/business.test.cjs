@@ -1,0 +1,16 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const u=require('../dist');
+test('decimal half up',()=>{assert.equal(u.toPaise('10.075'),1008n);assert.equal(u.toPaise(1.005),101n);assert.equal(u.toPaise('0.004'),0n)});
+test('decimal rejects invalid',()=>{for(const v of ['-1','1e3','',NaN,Infinity])assert.throws(()=>u.toPaise(v))});
+test('fractional rate',()=>assert.equal(u.calculateGST(100,2.5).tax,2.5));
+test('large exact tax',()=>assert.equal(u.calculateGST(1000000000,18).tax,180000000));
+test('invoice sums paise',()=>assert.equal(u.calculateInvoice(Array.from({length:100},()=>({amount:0.01,rate:0}))).total,1));
+test('credit note magnitude',()=>assert.equal(u.calculateCreditNote([{amount:100,rate:18}]).total,118));
+test('TAN',()=>{assert.ok(u.isTAN('ABCD12345E'));assert.ok(!u.isTAN('ABCDE1234F'))});
+test('IFSC',()=>{assert.ok(u.isIFSC('ABCD0123456'));assert.ok(!u.isIFSC('ABCD1123456'))});
+test('HSN and SAC',()=>{assert.ok(u.isHSN('1234'));assert.ok(u.isHSN('12345678'));assert.ok(!u.isHSN('12345'));assert.ok(u.isSAC('998313'));assert.ok(!u.isSAC('123456'))});
+test('state lookup',()=>{assert.equal(u.gstStateName('09'),'Uttar Pradesh');assert.equal(u.gstStateName('38'),'Ladakh');assert.equal(u.gstStateName('99'),undefined);assert.equal(u.gstStateName('toString'),undefined)});
+test('quarter boundaries',()=>{for(const [d,q] of [['2026-04-01',1],['2026-07-01',2],['2026-10-01',3],['2027-01-01',4]])assert.equal(u.financialQuarter(new Date(d)),q);assert.equal(u.financialQuarter(new Date('2026-03-31T18:30:00Z')),1)});
+test('Indian words',()=>{assert.equal(u.amountToWords(12345678),'one crore twenty three lakh forty five thousand six hundred seventy eight rupees only');assert.equal(u.amountToWords(0),'zero rupees only');assert.throws(()=>u.amountToWords(1.5))});
+test('tax reconciliation across inputs',()=>{for(let p=0;p<100;p++){for(const inclusive of [true,false])for(const interstate of [true,false]){const r=u.calculateGST(p/100,18,{inclusive,interstate});assert.equal(Math.round((r.base+r.tax)*100),Math.round(r.total*100));assert.equal(Math.round((r.cgst+r.sgst+r.igst)*100),Math.round(r.tax*100));}}});

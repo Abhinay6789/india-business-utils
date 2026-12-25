@@ -1,6 +1,6 @@
 # india-business-utils
 
-MIT-licensed TypeScript utilities for Indian business applications. Zero runtime dependencies. Version 1.0.0 candidate; not published to npm.
+MIT-licensed TypeScript utilities for Indian business applications. Zero runtime dependencies. Version 1.2.0 candidate; not published to npm.
 
 ## Local usage
 
@@ -30,7 +30,26 @@ formatINR(123456.78);
 - `calculateInvoice(lines, interstate)` sums exclusive-tax lines with optional absolute discounts in rupees.
 - `formatINR(amount)` uses Indian currency formatting.
 
-Amounts are rounded to paise using JavaScript numbers; odd tax paise are allocated to SGST. This is a simplified arithmetic library, not tax advice or a statutory invoice engine. It does not determine applicable rates, place of supply, cess, exemptions or registration validity. Review rounding and legal requirements before production use.
+Amounts are converted to integer paise using decimal half-up rounding; tax uses BigInt rational arithmetic with up to six decimal places in percentage rates. Returned rupee values are JavaScript numbers. Odd tax paise are allocated to SGST. Monetary inputs are limited to 1 billion rupees per line. This is a simplified arithmetic library, not tax advice or a statutory invoice engine. It does not determine applicable rates, place of supply, cess, exemptions or registration validity. Review rounding and legal requirements before production use.
+
+## Additional utilities
+
+```js
+const u = require('./dist');
+u.toPaise('10.075'); // 1008n
+u.isTAN('ABCD12345E'); // true
+u.isIFSC('ABCD0123456'); // true
+u.isHSN('1234'); // true
+u.isSAC('998313'); // true
+u.gstStateName('09'); // Uttar Pradesh
+u.financialQuarter(new Date('2026-04-01')); // 1
+u.amountToWords(100000); // one lakh rupees only
+u.calculateCreditNote([{amount:100,rate:18}]); // positive magnitudes
+```
+
+TAN, IFSC, HSN and SAC checks are syntax only, not official verification. State lookup covers listed geographic codes, not historical or special jurisdiction codes. Quarter uses India time. Amount-to-words supports whole nonnegative rupees through 999999999. Credit notes are arithmetic summaries, not statutory documents. Decimal conversion accepts nonnegative plain decimal strings with up to 12 digits on each side of the decimal point; numbers use their string representation.
+
+TypeScript consumers can import named functions from the compiled package; JavaScript consumers can use CommonJS require.
 
 ## Contributing
 
