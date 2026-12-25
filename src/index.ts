@@ -25,29 +25,52 @@ export function formatINR(amount: number): string {
   if (!Number.isFinite(amount)) throw new RangeError("Invalid amount");
   return new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(amount);
 }
-function money(value: number): number {
+/** Exact decimal conversion, half-up to paise; numbers use their decimal string representation. */
+export function toPaise(value: number | string): bigint {
+  if (typeof value === "number" && !Number.isFinite(value)) throw new RangeError("Invalid amount");
+  const s = String(value);
+  if (!/^\d{1,12}(\.\d{1,12})?$/.test(s)) throw new RangeError("Invalid decimal amount");
+  const [whole, fraction = ""] = s.split(".");
+  const f = fraction.padEnd(3,"0");
+  return BigInt(whole)*100n + BigInt(f.slice(0,2)) + (Number(f[2]) >= 5 ? 1n : 0n);
+}
+function money(value: number): bigint {
   if (!Number.isFinite(value) || value < 0 || value > 1e9) throw new RangeError("Invalid monetary amount");
-  return Math.round((value + Number.EPSILON) * 100);
+  return toPaise(value);
 }
-export function calculateGST(amount: number, rate: number, options: {inclusive?: boolean; interstate?: boolean} = {}) {
-  const paise = money(amount);
-  if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new RangeError("Invalid tax rate");
-  const tax = Math.round(options.inclusive ? paise * rate / (100 + rate) : paise * rate / 100);
-  const base = options.inclusive ? paise - tax : paise;
-  const cgst = options.interstate ? 0 : Math.floor(tax / 2);
-  return {base:base/100,tax:tax/100,cgst:cgst/100,sgst:options.interstate?0:(tax-cgst)/100,igst:options.interstate?tax/100:0,total:(base+tax)/100};
+function rateRatio(rate: number): [bigint,bigint] {
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100 || !/^\d+(\.\d{1,6})?$/.test(String(rate))) throw new RangeError("Invalid tax rate");
+  const [w,f=""] = String(rate).split(".");
+  return [BigInt(w+f),100n*10n**BigInt(f.length)];
 }
-export function calculateInvoice(lines: readonly {amount:number; discount?:number; rate:number}[], interstate = false) {
-  const totals = {base:0,tax:0,cgst:0,sgst:0,igst:0,total:0};
+function gstPaise(paise: bigint, rate: number, options: {inclusive?:boolean;interstate?:boolean} = {}) {
+  const [n,d] = rateRatio(rate);
+  const divisor = options.inclusive ? d+n : d;
+  const tax = (2n*paise*n+divisor)/(2n*divisor);
+  const base = options.inclusive ? paise-tax : paise;
+  const cgst = options.interstate ? 0n : tax/2n;
+  return {base,tax,cgst,sgst:options.interstate?0n:tax-cgst,igst:options.interstate?tax:0n,total:base+tax};
+}
+function rupees(v: ReturnType<typeof gstPaise>) {
+  const convert = (n: bigint) => {
+    if (n > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("Amount exceeds safe integer paise");
+    return Number(n)/100;
+  };
+  return {base:convert(v.base),tax:convert(v.tax),cgst:convert(v.cgst),sgst:convert(v.sgst),igst:convert(v.igst),total:convert(v.total)};
+}
+export function calculateGST(amount: number, rate: number, options: {inclusive?:boolean;interstate?:boolean} = {}) {
+  return rupees(gstPaise(money(amount),rate,options));
+}
+export function calculateInvoice(lines: readonly {amount:number;discount?:number;rate:number}[], interstate=false) {
+  const totals = {base:0n,tax:0n,cgst:0n,sgst:0n,igst:0n,total:0n};
   for (const line of lines) {
-    const amount = money(line.amount), discount = money(line.discount ?? 0);
-    if (discount > amount) throw new RangeError("Discount exceeds amount");
-    const result = calculateGST((amount-discount)/100,line.rate,{interstate});
-    for (const key of Object.keys(totals) as (keyof typeof totals)[]) {
-      totals[key] += Math.round(result[key]*100);
-      if (!Number.isSafeInteger(totals[key])) throw new RangeError("Invoice too large");
-    }
+    const amount=money(line.amount), discount=money(line.discount??0);
+    if (discount>amount) throw new RangeError("Discount exceeds amount");
+    const result=gstPaise(amount-discount,line.rate,{interstate});
+    for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key]+=result[key];
   }
-  for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] /= 100;
-  return totals;
+  return rupees(totals);
 }
+/** Credit note amounts are positive magnitudes, not accounting postings. */
+export const calculateCreditNote = calculateInvoice;
+export {isTAN,isIFSC,isHSN,isSAC,gstStateName,financialQuarter,amountToWords} from "./business";
